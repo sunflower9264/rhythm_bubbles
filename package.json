@@ -3,26 +3,19 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "A cute, production-ready bubble battle game for the web.",
+  "description": "A cute, endless bubble-popping relaxation game for the web.",
   "engines": {
     "node": ">=20.19.0"
   },
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 0.0.0.0",
+    "dev": "node scripts/serve.mjs",
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/serve.mjs --dist",
     "generate:audio": "node scripts/generate-audio.mjs",
-    "test:logic": "tsx --test src/game/core/*.test.ts",
-    "test": "npm run test:logic && npm run build"
-  },
-  "dependencies": {
-    "phaser": "3.90.0"
+    "test:logic": "node --test src/game/core/*.test.js",
+    "test": "npm run test:logic"
   },
   "devDependencies": {
-    "@types/node": "24.3.0",
-    "playwright": "1.62.1",
-    "tsx": "4.20.5",
-    "typescript": "5.9.3",
-    "vite": "7.3.6"
+    "playwright": "1.62.1"
   }
 }

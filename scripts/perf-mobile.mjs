@@ -23,16 +23,12 @@ await page.addInitScript(() => {
       return original.apply(this, args);
     };
   };
-  wrap(window.WebGLRenderingContext?.prototype, 'drawArrays');
-  wrap(window.WebGLRenderingContext?.prototype, 'drawElements');
-  wrap(window.WebGL2RenderingContext?.prototype, 'drawArrays');
-  wrap(window.WebGL2RenderingContext?.prototype, 'drawElements');
   wrap(window.CanvasRenderingContext2D?.prototype, 'drawImage');
 });
 await page.goto(`${BASE_URL}?seed=2654435761`, { waitUntil: 'networkidle' });
 await page.locator('#loading-screen').waitFor({ state: 'hidden' });
-await page.locator('#start-game').tap();
-await page.waitForFunction(() => JSON.parse(window.render_game_to_text()).phase === 'playing');
+await page.waitForFunction(() => typeof window.render_game_to_text === 'function'
+  && JSON.parse(window.render_game_to_text()).phase === 'playing');
 await page.waitForTimeout(800);
 
 await page.evaluate(() => {
@@ -78,8 +74,10 @@ const result = {
 console.log(JSON.stringify(result, null, 2));
 
 if (ASSERT_BUDGET) {
-  assert.ok(result.renderDrawCallsPerSecond <= 260, '移动端 WebGL 提交频率应限制在 120 FPS 预算附近');
-  assert.ok(result.uiMutationsPerSecond <= 12, '静置战斗不应持续全量改写 DOM HUD');
+  // Canvas 2D counts one drawImage per sprite, about 24 per frame at 60 FPS.
+  // 3600/s leaves room for 120 FPS (about 30 per frame) without duplicating scene objects.
+  assert.ok(result.renderDrawCallsPerSecond <= 3600, 'Canvas 2D 在 120 FPS 下每帧绘制调用应保持在约 30 次以内');
+  assert.ok(result.uiMutationsPerSecond <= 12, '静置战斗不应持续改写 DOM HUD');
 }
 
 await browser.close();

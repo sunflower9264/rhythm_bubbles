@@ -1,26 +1,11 @@
-
-#///////////////////////////
-# Cocos Creator 3D Project
-#///////////////////////////
-library/
-temp/
-local/
-build/
-dist/
-profiles/
-native
-#//////////////////////////
-# NPM
-#//////////////////////////
+# Build & dependencies
 node_modules/
+dist/
 output/
 
-#//////////////////////////
-# VSCode
-#//////////////////////////
+# Editors
 .vscode/
-
-#//////////////////////////
-# WebStorm
-#//////////////////////////
 .idea/
+
+# Project-local Douyin interact bridge CLI and state
+.douyin-interact-bridge/

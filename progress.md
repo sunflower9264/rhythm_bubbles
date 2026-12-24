@@ -2,7 +2,7 @@ Original prompt: 重写 Rhythm Bubbles，保持核心玩法不变，全面重做
 
 ## Decisions
 
-- Stack: Phaser 3.90 + TypeScript 5.9 + Vite 7.
+- Stack: 原生 HTML + CSS + ES Modules JavaScript（Canvas 2D + Web Audio，无框架/打包器）；Node.js 20.19+ 仅用于本地静态服务、资源生成与测试。
 - Form factor: mobile-first portrait H5, centered and framed on desktop.
 - Visual direction: cute bubble cloud garden; generated art only, no third-party image assets.
 - Audio direction: deterministic procedural WAV generation committed with its source script.
@@ -15,7 +15,7 @@ Original prompt: 重写 Rhythm Bubbles，保持核心玩法不变，全面重做
 - [x] Selected the server-friendly web stack.
 - [x] Generated original background and app-icon source art.
 - [x] Rebuild core rules and tests.
-- [x] Rebuild Phaser presentation and responsive DOM UI.
+- [x] Rebuild native Canvas 2D presentation and responsive DOM UI.
 - [x] Generate audio assets.
 - [x] Run browser interaction, screenshot, mobile and production-build validation.
 - [x] Run the production flow on Chromium, Firefox, and WebKit with no console errors.
@@ -203,3 +203,19 @@ Original prompt: 重写 Rhythm Bubbles，保持核心玩法不变，全面重做
 - Original prompt: 玩家能量技能特效重做：潮汐命中在怪物中心散发圆形水波纹；潮控从屏幕底部发出全宽海浪冲击怪物；护盾显示大量上浮泡泡；全部使用生图素材；玩家 HUD 改为“能量”并删除图标、技能名和右侧“释放”；只测试修改部分，提交推送部署。
 - 使用内置 imagegen 参考加载页原画、旧潮汐原画和技能图标生成三张透明技能素材：`skill-tide-ripple.png`、`skill-control-wave.png`、`skill-shield-bubbles.png`。删除旧全屏海啸底图、代码圆环、代码技能泡泡/星芒和旋流路径；潮汐每次有效伤害都在怪物静态中心扩散正圆水波纹，潮控每段从屏幕底部以全宽浪墙冲到怪物后扩散淡出，潮生泡盾释放时以两组生图泡泡群铺开上浮。规则数值、伤害、时长和升级逻辑未改。
 - 玩家能量 HUD 左侧统一为“能量”，删除技能图标和“海啸”名；待释放右侧改为 `100%`，活跃三段反馈保留。Service Worker 准备升级至 `v69`。生产构建、局部 `scripts/e2e-ultimate.mjs` 和 `git diff --check` 通过；已目视检查 390×844 的 HUD、怪物中心水波纹、全宽海浪撞击和全屏上浮泡泡截图，控制台无错误。未运行完整五战脚本，符合本轮只测修改部分的要求。
+
+- Original prompt: 拉下代码，然后 swarm 子agent去把当前项目改成原生的h5项目，不依赖任何框架，架构要合理，要保留现有所有功能和游戏手感
+- 拉取远端后 `main` 与 `origin/main` 一致；保留工作区里已有的 `AGENTS.md` / `README.md` 本机 Nginx 部署说明。通过三个并行 swarm 工作流完成原生 H5 改造：核心规则改为原生 ES Modules JavaScript（34 项单测保持通过，并用 30 个种子差分对比旧实现 2004 次更新一致）；Phaser 场景替换为原生 Canvas 2D `GameScene` + `effects`（缓动/粒子/相机）+ `views`（精灵/矢量/文字），逐项复刻坐标、层级、时长、缓动、音效触发与 `getFeedbackState()` 契约；音频改为 Web Audio `AudioEngine`（手势解锁、解码、SFX 重叠、循环 BGM、音量同步）；`AppUI` 与 `main` 迁为原生 ESM，保留全部 DOM 结构、文案、加载页与 `window.*` 自动化接口。
+- 工具链改为零第三方运行依赖：`scripts/serve.mjs`（开发/预览静态服务器，映射 `public/` 资源）、`scripts/build.mjs`（纯静态复制 `dist/`）；`package.json` 移除 phaser / vite / typescript / tsx / @types/node，仅保留 Playwright 作为测试开发依赖并同步 `package-lock.json`；Service Worker 缓存升到 `rhythm-bubbles-v73` 并覆盖全部新模块；删除旧 `.ts` 与 Vite/TS 配置；更新 README、AGENTS、`.github/copilot-instructions.md`。另修正侧面战斗提示与 HUD 顶部锚点 1px 级字体差异，以及 Combo 弹跳动画向上顶到目标泡泡提示的问题（改为向下补偿，10 次采样最小间距 7px）。
+- 独立审查后补修：画布 `touch-action: none` 阻止移动端双指缩放/手势打断；画布内部按显示尺寸与 DPR 动态设置分辨率（最高 720×1280，避免高分屏过采样并降低低 DPR 绘制开销）；移除开局着色缓存预热，开局同步耗时从约 66ms 降到约 18ms；泡泡/怪物逻辑尺寸恢复原始贴图比例，`scaleX/scaleY` 与撞屏放大断言保持旧含义，并在反馈中补充 `restDisplayWidth/restDisplayHeight` 供稳定断言静止尺寸；乘法着色改为逐像素保留 alpha；开发服务器只暴露 `index.html`、`src/` 与 `public/` 资源并校验端口/主机参数；构建产物排除 `*.test.js`；清理 `.gitignore` 旧引擎段、Nginx 失效 `/assets/` 配置与重复的 `pagehide` 监听。
+- 验证：`npm test` 34/34；`npm run build`（dist 无测试文件）；`npm audit --omit=dev` 0 漏洞；`git diff --check` 通过；本地预览与开发服务器均可正常开局且无控制台错误。最终 Chromium 2/2、Firefox 2/2 `e2e-production.mjs` 全部通过；`e2e-ultimate`、`e2e-bubble-art`、`e2e-loading-first-frame`（路由改为拦截原生 `src/main.js`）、`e2e-mechanic-target-consumption`、`e2e-toast-layout` 全部通过；实际检查了战斗/撞屏/护盾/奖励/胜利/桌面等最新截图，画面与旧版一致。
+- 已知问题（均为既有环境或脚本问题）：Playwright WebKit 无头模式 rAF 被节流（约 500ms 一帧），`e2e-production.mjs` 在旧 HEAD 实现上同样在 420ms 怪物入场尺寸断言失败，非本次回归；`e2e-result-copy.mjs` 在运行中注入结算弹窗会被 100ms 状态同步覆盖，偶发超时，属既有测试竞态；`perf-mobile.mjs` 的 260 次/秒预算面向 WebGL 批量提交，Canvas 2D 按 `drawImage` 计数（实测约 1260/s，UI 改写约 9/s，低于既有 12/s 阈值）。尚未提交、推送或部署。
+- Original prompt: 回顾下解压的本质。深度调研下捏泡泡纸或者戳泡泡为啥会给人带来解压感，然后就是不要主菜单，不要设置，整个游戏简化，也不要各种怪物的技能，就是不同的怪物，打他。可以不停的玩，没有玩家血量，只有得分，失误扣分。记得 swarm 子 agent 去实施，从第一根源性出发，还需要使用专家评审和钢人论证技能。这个项目我要用来吸引人的，后续要靠流量挣钱。都搞定以后 swarm 子 agent 做 code review 和 deslop。全部完成后提交推送代码，启动开发环境，注意 swarm 的数量，根据服务器配置来。
+- 先做联网深调研，写成 `docs/research/stress-relief.md`（239 行、35 条来源）：解压的关键是可控感、即时且可正确归因的反馈、多感官确认、无失败威胁、节奏与变化；同时标出「戳泡泡 1 分钟等于 33 分钟按摩」是营销调查、直接实验证据很薄。互补专家会诊输出 `docs/design/expert-review.md`，双向钢人论证输出 `docs/design/steelman-score-floor.md`（结论：失误扣 10 分但最低 0，不显示负分，连击清零）。综合成单一契约 `docs/design/endless-mode.md`。
+- 核心玩法改成无限解压版：加载页结束自动进入 `playing`，无主菜单、设置、暂停、奖励、图鉴、结算或失败页；4×4 盘面持续显示带金圈的目标泡泡，点中得分并伤害当前怪物，点普通泡泡扣 10 分（最低 0）、清空连击、泡泡保留；没有玩家血量/护盾/能量/大招；五只海洋怪只有外观与名字差异，随机轮流挨打且不连续重复；连击只增分和伤害、无时间窗口；怪物血量 `min(80 + 25 * (n - 1), 300)`，击败奖励 50 分并立刻换下一只；清盘等待 420ms 换新盘面并保留得分连击；只记录当前分与本地最佳分。
+- 按文件所有权用 3 个并行实现 worker（核心规则、Canvas 渲染、UI/入口/样式）加 1 个脚本与文档 worker 落地，主线程串行做浏览器验收；服务器 4 核 7.8GiB 内存，没有同时多开 Playwright。核心 25 项单测、`node --check`、`npm run build`、`npm audit --omit=dev` 通过。
+- 三路评审（找茬代码、deslop/注释、UX/契约）后做了两轮修复：运行时图片转 WebP 并缩到显示尺寸、BGM 开局后后台加载，首屏关键资源从约 10.5MB 降到 877KB（实测）；加载阶段预创建 suspended AudioContext 并预解码，首击实际启动 tap/correct-pop/enemy-hit 三个音源；怪物尺寸和位置根据 HUD 到棋盘的实际空隙动态计算，320×568 不再压 HUD/棋盘，100+ 连击不挡怪物；reduced-motion 下不呼吸/不出粒子/不震动，toast 与 +N 以静态文字保留（含 WebKit 的 `is-static` 兜底）；HUD 字号和对比度、canvas/血条/剩余目标的无障碍语义修正；点错清除残留伤害浮字并显示「失误 -10」；受击不再整只变白；删除旧音效生成与旧 WAV、无用视图 API、死字段和过期文案。
+- 找茬评审复现并修复：多标签页低分覆盖高最佳分（提交前读存储取最大值并监听 `storage`）、连点浮字读取到后一次点击分值（在动画入口固定点击时分值）、换怪 180ms 过渡期点击没有受击反馈、过渡期 resize 不重排、运行中切换 reduced-motion 仍出粒子、`pickNextMonster` 边界值。E2E 增补首击音源、无障碍、连点浮字、血条进度语义、reduced-motion、怪物与 HUD/棋盘不重叠断言。
+- 最终验证：`npm test` 25/25；Chromium、Firefox、WebKit 生产 E2E 全部通过（`output/e2e/<browser>/` 截图已目视检查 390×844、320×568、1280×800、击败、失误、高连击）；`e2e-loading-first-frame.mjs` 通过；`PERF_ASSERT=1 node scripts/perf-mobile.mjs` 通过（静置约 1435 次 drawImage/秒、0 次/秒 DOM 变更）；`npm audit --omit=dev` 0 漏洞；`git diff --check` 通过；多标签最佳分探针通过。
+- 已知与后续：本轮按简化目标推迟了主动「收工」结果页/战绩卡、每 5 杀航程提示、同泡泡 400ms 防连点、乘法连击倍率和怪物差异化音色；后续做流量变现时优先补一个主动打开的轻量战绩/分享入口，并继续保持对局中零广告、零打断。老标签页的 `storage` 事件只在分数同步时通知，未做跨标签冲突合并以外的复杂同步。
+- 已将本轮改动（含上一轮未提交的原生 H5 改造）提交并推送到 `origin/main`；未执行 Nginx 部署或 `rsync`，现有 18088 线上版本不变；开发服务器以 `npm run dev` 启动在 `0.0.0.0:5173`。

@@ -14,7 +14,7 @@ let releaseScript;
 const scriptGate = new Promise((resolve) => {
   releaseScript = resolve;
 });
-await page.route('**/assets/*.js', async (route) => {
+await page.route('**/src/main.js', async (route) => {
   await scriptGate;
   await route.continue();
 });
@@ -29,7 +29,7 @@ const bootstrapLoader = page.locator('#loading-screen.is-visible');
 assert.equal(
   await bootstrapLoader.count(),
   1,
-  '主脚本下载完成前缺少可见加载页，首屏会直接暴露主菜单背景',
+  '主脚本下载完成前缺少可见加载页，首屏会直接暴露游戏背景',
 );
 
 releaseScript();

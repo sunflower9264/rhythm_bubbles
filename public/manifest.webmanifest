@@ -1,7 +1,7 @@
 {
   "name": "泡泡侠大战海洋怪",
   "short_name": "泡泡侠",
-  "description": "戳泡泡、打连击、选强化，挑战五场可爱海洋怪物。",
+  "description": "戳亮色泡泡，打连击，无限挑战海洋怪物的解压小游戏。",
   "lang": "zh-CN",
   "start_url": "./",
   "display": "standalone",

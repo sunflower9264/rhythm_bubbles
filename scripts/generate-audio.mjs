@@ -16,7 +16,6 @@ function envelope(time, duration, attack = 0.01, release = 0.12) {
 
 function osc(type, phase) {
   if (type === 'triangle') return (2 / Math.PI) * Math.asin(Math.sin(phase));
-  if (type === 'square') return Math.sin(phase) >= 0 ? 1 : -1;
   return Math.sin(phase);
 }
 
@@ -68,7 +67,7 @@ function addGlideTone(
   }
 }
 
-function addFilteredNoise(buffer, start, duration, gain, seedOffset, mode, smoothing, decay) {
+function addFilteredNoise(buffer, start, duration, gain, seedOffset, smoothing, decay) {
   const startSample = Math.floor(start * SAMPLE_RATE);
   const endSample = Math.min(buffer.length, Math.ceil((start + duration) * SAMPLE_RATE));
   let seed = (0x68bc21eb + seedOffset) >>> 0;
@@ -77,7 +76,7 @@ function addFilteredNoise(buffer, start, duration, gain, seedOffset, mode, smoot
     seed = (seed * 1_664_525 + 1_013_904_223) >>> 0;
     const noise = (seed / 0xffffffff) * 2 - 1;
     lowPassed += (noise - lowPassed) * smoothing;
-    const filtered = mode === 'low' ? lowPassed : noise - lowPassed;
+    const filtered = noise - lowPassed;
     const time = (sample - startSample) / SAMPLE_RATE;
     const attack = Math.min(1, time / 0.002);
     const release = Math.min(1, Math.max(0, (duration - time) / 0.035));
@@ -90,7 +89,7 @@ function addBubbleBurst(buffer, start, bodyFrequency, gain, seedOffset) {
   // as a thin membrane breaking, while the rising droplet keeps it aquatic.
   addGlideTone(buffer, start, 0.12, bodyFrequency, bodyFrequency * 0.3, gain, 'sine', 21);
   addGlideTone(buffer, start + 0.004, 0.075, bodyFrequency * 1.8, bodyFrequency * 0.7, gain * 0.2, 'triangle', 31);
-  addFilteredNoise(buffer, start, 0.032, gain * 0.32, seedOffset, 'high', 0.16, 76);
+  addFilteredNoise(buffer, start, 0.032, gain * 0.32, seedOffset, 0.16, 76);
   addGlideTone(buffer, start + 0.022, 0.105, 1180, 1620, gain * 0.13, 'sine', 19);
 }
 
@@ -195,7 +194,7 @@ correctPopNotes.forEach((notes, variantIndex) => {
     addGlideTone(buffer, 0.012, 0.15, notes[0] * 0.9, notes[0], 0.22, 'sine', 9);
     addGlideTone(buffer, 0.072, 0.22, notes[1] * 0.92, notes[1] * 1.035, 0.28, 'sine', 7);
     addGlideTone(buffer, 0.084, 0.2, notes[1] * 1.96, notes[1] * 2.04, 0.055, 'sine', 9);
-    addFilteredNoise(buffer, 0.068, 0.026, 0.018, 40 + variantIndex, 'high', 0.12, 82);
+    addFilteredNoise(buffer, 0.068, 0.026, 0.018, 40 + variantIndex, 0.12, 82);
   });
 });
 
@@ -215,53 +214,10 @@ makeSfx('level-up.wav', 0.9, (buffer) => {
   });
 });
 
-makeSfx('countdown.wav', 0.18, (buffer) => {
-  addTone(buffer, 0, 0.16, 880, 0.3, 'sine');
-  addTone(buffer, 0.015, 0.12, 1320, 0.08, 'triangle');
-});
-
 makeSfx('enemy-hit.wav', 0.42, (buffer) => {
   addTone(buffer, 0, 0.12, 246.94, 0.34, 'triangle', -0.42);
   addTone(buffer, 0.035, 0.2, 493.88, 0.2, 'sine', -0.18);
   addNoise(buffer, 0.01, 0.055, 0.08);
-});
-
-makeSfx('enemy-attack.wav', 0.92, (buffer) => {
-  // A submerged creature collision: immediate water-pressure thump, rubbery
-  // body weight and a foamy wash. It stays rounded rather than explosive so it
-  // fits the game's soft ocean art while remaining much heavier than a tap.
-  addGlideTone(buffer, 0, 0.5, 112, 38, 0.42, 'sine', 5.8);
-  addGlideTone(buffer, 0.006, 0.28, 224, 78, 0.28, 'triangle', 9.5);
-  addGlideTone(buffer, 0.004, 0.22, 460, 130, 0.32, 'triangle', 12);
-  addFilteredNoise(buffer, 0, 0.13, 0.3, 301, 'high', 0.09, 30);
-  addFilteredNoise(buffer, 0.018, 0.68, 0.25, 707, 'low', 0.035, 3.1);
-  addGlideTone(buffer, 0.12, 0.56, 68, 44, 0.2, 'triangle', 3.4);
-  [0.07, 0.12, 0.19, 0.27].forEach((start, index) => {
-    addBubbleBurst(buffer, start, 420 + index * 95, 0.065 - index * 0.007, 800 + index);
-  });
-});
-
-makeSfx('shield-break.wav', 0.76, (buffer) => {
-  addTone(buffer, 0, 0.24, 148, 0.32, 'sine', -0.58);
-  addTone(buffer, 0.012, 0.3, 296, 0.18, 'triangle', -0.42);
-  addNoise(buffer, 0.018, 0.19, 0.13);
-  [1760, 2240, 2816, 3360, 4192, 4864].forEach((frequency, index) => {
-    const start = 0.055 + index * 0.043;
-    addTone(buffer, start, 0.22 + (index % 2) * 0.05, frequency, 0.12 - index * 0.009, 'sine', -0.38);
-    addPercussionNoise(buffer, start, 0.12, 0.045, 900 + index * 37, 31 + index * 2);
-  });
-  addTone(buffer, 0.3, 0.34, 988, 0.08, 'triangle', -0.5);
-});
-
-makeSfx('victory.wav', 1.55, (buffer) => {
-  const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
-  notes.forEach((frequency, index) => {
-    addTone(buffer, index * 0.17, 0.5, frequency, 0.27, index % 2 ? 'triangle' : 'sine');
-    addTone(buffer, index * 0.17 + 0.025, 0.58, frequency * 2, 0.05, 'sine');
-  });
-  addTone(buffer, 0.86, 0.62, 523.25, 0.1, 'triangle');
-  addTone(buffer, 0.86, 0.62, 659.25, 0.1, 'triangle');
-  addTone(buffer, 0.86, 0.62, 783.99, 0.1, 'triangle');
 });
 
 const bpm = 120;
