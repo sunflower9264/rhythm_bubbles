@@ -2,48 +2,42 @@
 
 本机部署使用宿主机统一的 `nginx.service`（`/usr/sbin/nginx`），监听 `18088`，站点配置为 `/etc/nginx/sites-available/rhythm-bubbles`，静态目录为 `/var/www/rhythm-bubbles`。
 
-
 ## 项目定位
 
-`Rhythm Bubbles` 是移动端竖屏 H5 无限解压泡泡点击游戏：加载页结束后直接进入 `playing`，盘面固定 4×4 并持续显示目标泡泡，点中带金圈的亮色目标泡泡得分并伤害当前海洋怪物，点错普通泡泡扣分并清空连击，分数最低为 0，没有失败状态和终点。五只海洋怪（紫莓果冻、灯笼骗骗鱼、铠潮寄居蟹、星翼魔鬼鱼、泡泡刺豚）只有外观与名字的差异，随机轮流挨打且不连续重复。
+`Rhythm Bubbles` 是移动端竖屏 H5 无限解压泡泡点击游戏。加载页结束后直接进入 `playing`，盘面固定 4×4，采用**单一货币「泡泡币」（`coins`）**，已移除 `战绩 / 最佳`（`score` / `bestScore`）。十只海洋怪各自拥有**零重复的盘面专属机制**，底部 `#item-dock` 提供 4 个主动道具（旋涡 / 凝时 / 连爆 / 黄金潮）。点击上方怪物不触发任何规则。
 
-本文件与 `docs/design/endless-mode.md` 是当前玩法、DOM、自动化接口和验收的契约。新会话先读本文件，再按任务需要读取仓库内 `.codex/skills/` 中的本地 Skill。
+本文件与 `docs/design/endless-mode.md` 是当前玩法、DOM、自动化接口和验收的单一契约。
 
 ## 关键入口
 
-- `docs/design/endless-mode.md`：玩法、规则数值、DOM、自动化接口和验收的单一契约。
-- `src/game/core/GameSession.js`：纯规则状态机（得分、连击、失误扣分、换盘、怪物击败与血量公式）；数值常量从这里导出，先改这里并补 `GameSession.test.js`。
-- `src/game/core/enemies.js`：五只海洋怪资料、不连续随机轮换 `pickNextMonster` 与血量公式 `getMonsterMaxHp`。
-- `src/game/core/level.js`：4×4 盘面尺寸、目标数量与随机生成。
-- `src/game/core/GameController.js`：订阅分发、最佳分持久化、正反馈震动与 100ms 状态节流。
-- `src/game/render/GameScene.js`：原生 Canvas 2D 场景、泡泡与怪物绘制、触控输入、动画与反馈。
-- `src/game/render/effects.js` / `views.js`：缓动、粒子、相机反馈与精灵/矢量/文字视图。
+- `docs/design/endless-mode.md`：玩法、道具、十怪机制、DOM、资源清单与自动化契约。
+- `src/game/core/items.js`：4 个主动道具注册表（`ITEMS`、`ITEM_LIST`、`getItem`）。
+- `src/game/core/monsterTraits.js`：十只海洋怪零重复盘面机制表驱动注册（`MONSTER_TRAITS`、`getMonsterTrait`）。
+- `src/game/core/enemies.js`：十只海洋怪资料（`traitId` / `traitName` / `traitSummary` / `vfxTexture`）、`pickNextMonster` 与 `getMonsterMaxHp`。
+- `src/game/core/GameSession.js`：纯规则状态机（`coins`、连击、道具/buff/冷却、十怪特性结算、独角鲸三击破核、护盾/悬赏与血量公式）。
+- `src/game/core/GameController.js`：订阅分发、正反馈震动（无 `BEST_SCORE_KEY`）、`wipeInk` / `useItem` 与边界 flush 节流。
+- `src/game/core/level.js`：4×4 盘面尺寸与随机生成。
+- `src/game/render/GameScene.js` / `renderCatalog.js` / `EnemyPresenter.js` / `BoardView.js` / `BoardInput.js` / `effects.js` / `views.js`：原生 Canvas 2D 渲染、十怪特性表现、道具 VFX、擦墨与滑动输入。
 - `src/game/audio/AudioEngine.js`：Web Audio 音效与循环音乐。
-- `src/ui/AppUI.js`：加载页、HUD、连击、首次提示、击败提示与 live region。
-- `src/main.js`：资源预加载、组装 Controller、场景与 UI、自动化接口和音乐可见性处理。
-- `scripts/serve.mjs` / `scripts/build.mjs`：零依赖本地/预览静态服务与静态产物复制。
-- `scripts/generate-audio.mjs`：重新生成 `public/audio/*.wav` 的确定性脚本。
-- `scripts/e2e-production.mjs` / `scripts/perf-mobile.mjs` / `scripts/e2e-loading-first-frame.mjs`：浏览器验收、性能采样与首屏加载检查脚本，依赖 `GAME_URL`。
-- `public/sw.js`：离线缓存与 `CORE_ASSETS` 清单，缓存名 `rhythm-bubbles-v74`。
+- `src/ui/AppUI.js`：加载页、`.coin-card`、`#enemy-status`、底部 `#item-dock`、连击、首次提示、toast 与 live region。
+- `src/main.js`：分层预加载（83/31）、组装与 exact 6 个全局自动化接口。
+- `scripts/generate-audio.mjs`：确定性 WAV 合成脚本（支持 `--only-new`）。
+- `public/sw.js`：离线缓存与 `CORE_ASSETS` 清单（**135 项**），缓存名 **`rhythm-bubbles-v83`**。
 
 ## 工作规则
 
-- 加载与界面：加载页展示进度并自动调用 `controller.start()`，结束后自动进入 `playing`。界面只包含加载页、HUD、连击、首次提示、击败提示和 live region；没有主菜单、设置、暂停、奖励、图鉴、结算、失败页或可点击按钮。DOM id 与文案以 `docs/design/endless-mode.md` 第 9 节为准。
-- 怪物与盘面：五只海洋怪只有 id、名字和图片的差异，按 `pickNextMonster` 随机轮流挨打并排除上一只，没有技能、攻击计时、蓄力、护盾或特殊机制。盘面固定 4×4，目标泡泡持续显示且不标点击顺序，任意顺序可点；最后一个目标清除后进入 `refilling`，等待 420ms 换新盘面并回到 `playing`，期间忽略点击，得分与连击保留。
-- 数值规则：正确点击连击 +1，得分 `10 + Math.min(combo - 1, 10)`（10 到 20 分），伤害等于得分；点错扣 `MISTAKE_PENALTY = 10` 分、最低到 0、连击清零、泡泡保留且不伤害怪物，`lastScoreDelta` 为实际扣分（0 或负数）；击败怪物奖励 `DEFEAT_BONUS = 50` 分并立刻换上满血的下一只怪物；连击只在点错时清零；怪物最大生命 `Math.min(80 + 25 * (index - 1), 300)`；得分始终为非负整数。数值单一来源是 `GameSession.js` 导出常量。
-- 玩家状态：只有当前得分与本地最佳分（`BEST_SCORE_KEY = 'rhythm-bubbles:best-score:v1'`），最佳分只在 `score > bestScore` 时更新；玩家没有生命、护盾、能量、大招或失败状态。
-- 规则与呈现分离：判定、数值和状态转换只写在 `src/game/core/`；`GameScene` 与 `AppUI` 只读快照并播放反馈，不直接修改得分、连击、怪物生命、盘面或最佳分。
-- 自动化契约：必须保持 `window.render_game_to_text()`、`window.advanceTime(ms)`、`window.startGame()`、`window.restartGame()`、`window.selectBubble(index)`，以及契约中的快照字段、DOM id 和音效名。
-- 交互与布局：默认移动端竖屏 9:16，以触控为正式操作方式；桌面端居中显示并兼容指针点击。关键 DOM 使用 `env(safe-area-inset-*)` 与响应式布局，在 320×568、390×844、1280×800 下不重叠、不溢出。canvas 的 `aria-label` 为“泡泡侠大战海洋怪游戏区：点击带金圈的泡泡攻击怪物”。
-- 反馈与音频：事件反馈短促、有层级并尊重系统 reduced-motion（CSS 媒体查询与 `window.matchMedia('(prefers-reduced-motion: reduce)')`）；减少动态效果时不呼吸、不播放粒子/位移/震动，toast 与 +N 反馈以静态文字保留。相机震动只用于击败怪物，普通正确点击和点错只做局部反馈。加载阶段用 `AudioEngine.prepare()` 创建 suspended 上下文并预解码关键音效，首次用户手势只负责 resume 解锁；音乐默认音量 40%，BGM 在开局后后台加载；触感只用于正反馈，点错不震动；`visibilitychange` 只暂停和恢复音乐。
-- 加载体积：运行时图片使用 WebP 并压缩到显示所需尺寸，首屏关键资源约 0.9MB；怪物显示尺寸与中心根据 HUD 到棋盘的实际空隙动态计算，resize 时重排。
-- 素材：图片只使用 `public/art/` 中的项目素材，`public/art/ui/` 只保留 `board-frame.webp`；音频只使用 `public/audio/` 中的 8 个原创 WAV，或通过 `scripts/generate-audio.mjs` 重建。增删运行时素材时同步 `src/main.js` 预加载清单与 `public/sw.js` 的 `CORE_ASSETS`，并升级缓存名。
-- 服务边界：不新增未被需求授权的账号、联网、排行榜、支付、埋点或第三方服务；部署和发布仍需用户明确要求。
-- 改动纪律：只做与任务直接相关的最小改动，保留用户已有改动，不使用破坏性 Git 操作。每轮游戏开发在 `progress.md` 记录原始需求、已完成工作、测试结果、已知问题和下一步。
+- 货币与界面：唯一货币 `coins`（泡泡币），**无 `score` / `bestScore` / `BEST_SCORE_KEY` / `#score-value` / `#best-score-value`**。底部 `#item-dock` 包含 4 个 `<button type="button" class="item-slot" data-item-id="...">` 道具按钮；`#enemy-status` 在 320×568、390×844、1280×800 下保持单行标题、垂直高度零增长。
+- 4 个主动道具（`src/game/core/items.js`）：`vortex`（120 币，清全盘+擦墨，寄居蟹优先碎壳/独角鲸贯通）、`freeze`（150 币，6s 冻结全怪计时/锁定刺豚金色期&贝贝开壳期，`1.5×` 伤害）、`rainbow`（180 币，6s 每次命中 3×3 溅射+擦墨，`1.5×` 伤害）、`frenzy`（300 币，16 颗全金圈 `2×` 伤害、每颗 `5` 币防永动机）。**已移除每击败 3 只自动狂欢**。
+- 十怪零重复特性：`jelly`（分裂弹爆）、`angler`（提灯辨真）、`hermit`（追边碎壳）、`manta`（一笔滑链）、`puffer`（呼吸卡点）、`octo`（指尖擦墨）、`clam`（开合夺珠）、`shark`（冲浪截杀）、`star`（双子共振）、`narwhal`（冰核折射）。详情见 `docs/design/endless-mode.md` 第 4 节。
+- 渲染与输入：逻辑坐标 `720×1280`，`BOARD_CENTER_Y = 838`、`BOARD_FRAME_SIZE = 612`、`BOARD_PLAY_SIZE = 442`；零怪物到泡泡牵引线；`BoardInput` 支持 `onWipe` 擦墨不断连、阻止自动滑戳 `decoy`/`inked` 格并透传 `{ isSwipe }`。`canvas` `aria-label` 为“泡泡侠大战海洋怪游戏区：戳带金圈的泡泡赚泡泡币，使用底部道具打败海洋怪”。
+- 规则与呈现分离：判定、数值和状态转换只写在 `src/game/core/`；`AppUI.sync()` 缓存状态键，不在静置或 buff 倒计时期间逐帧抖动 DOM。
+- 自动化契约：必须保持且仅暴露 **6 个全局入口**：`window.render_game_to_text()`、`window.advanceTime(ms)`、`window.startGame()`、`window.restartGame()`、`window.selectBubble(index, options)`、`window.useItem(itemId)`（不添加 `window.strikeMonster`）。
+- 反馈与音频：尊重 `prefers-reduced-motion`；震动只用于正反馈与主动道具（点错、刺豚过鼓、独角鲸超时、小鲨逃脱不震动）；BGM SHA-256 保持不变，默认音量 40%，`visibilitychange` 只暂停/恢复音乐。
+- 加载体积与素材：`public/art/` 含 86 张 WebP（含 4 张 `item-*.webp`、12 张 VFX、十怪 5 帧）+ 2 张 PNG；`public/audio/` 含 28 个 WAV（17 个首屏 + 10 个 `hit-<id>.wav` + 1 个 BGM）。首屏 `GAME_RESOURCES` **83 项**（66 WebP + 17 WAV，合计 **`1,616,878` B**，严格 `< 1.55 MiB`）；`DEFERRED_RESOURCES` **31 项**。增删素材时同步 `src/main.js`、`public/sw.js` 并升级缓存名。
+- 服务边界：不新增未授权的账号、联网、排行榜、支付、埋点或第三方服务；部署需用户明确要求。
+- 改动纪律：只做与任务直接相关的最小改动，保留用户已有改动，不使用破坏性 Git 操作。
 
 ## 验证命令
-
-所有有意义的玩法改动都要运行 `npm test`、`npm audit --omit=dev` 和生产预览上的 `GAME_URL=... node scripts/e2e-production.mjs`；性能相关改动再运行 `PERF_ASSERT=1 ... node scripts/perf-mobile.mjs`。
 
 ```bash
 npm install
@@ -58,4 +52,4 @@ GAME_URL=http://127.0.0.1:4174 node scripts/e2e-loading-first-frame.mjs
 PERF_ASSERT=1 GAME_URL=http://127.0.0.1:4174 node scripts/perf-mobile.mjs
 ```
 
-生产静态产物在 `dist/`；`public/sw.js` 提供基础离线缓存，缓存名 `rhythm-bubbles-v74`，部署到 HTTPS 后注册。
+生产静态产物在 `dist/`；`public/sw.js` 提供基础离线缓存，缓存名 `rhythm-bubbles-v83`，部署到 HTTPS 后注册。

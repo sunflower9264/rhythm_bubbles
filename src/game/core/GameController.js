@@ -1,50 +1,28 @@
 import { GameSession } from './GameSession.js';
 
-export const BEST_SCORE_KEY = 'rhythm-bubbles:best-score:v1';
 export const STATE_TICK_MS = 100;
 
 const VIBRATION_PATTERNS = {
   correct: 8,
+  'core-hit': [8, 12],
+  'trait-crit': [14, 10, 22],
+  'ink-wipe': 6,
+  'clam-pry': 6,
+  'decoy-pop': 6,
+  'item-vortex': [12, 8, 18],
+  'item-freeze': [10, 12],
+  'item-rainbow': [10, 8, 14],
+  'item-frenzy': [16, 10, 20],
   'board-clear': 12,
   'monster-defeated': [16, 12, 24],
 };
 
 export class GameController {
-  session;
   listeners = new Set();
-  bestScore = 0;
   pendingTimeMs = 0;
 
-  constructor(random) {
-    this.session = new GameSession(random);
-    this.bestScore = this.readBestScore();
-    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      window.addEventListener('storage', (event) => this.handleStorageChange(event));
-    }
-  }
-
-  readBestScore() {
-    return this.parseBestScore(this.readStorage(BEST_SCORE_KEY, 0));
-  }
-
-  parseBestScore(value) {
-    return typeof value === 'number' && Number.isFinite(value) && value > 0
-      ? Math.floor(value)
-      : 0;
-  }
-
-  handleStorageChange(event) {
-    if (event.key !== BEST_SCORE_KEY) return;
-    let parsed;
-    try {
-      parsed = JSON.parse(event.newValue);
-    } catch {
-      return;
-    }
-    const stored = this.parseBestScore(parsed);
-    if (stored <= this.bestScore) return;
-    this.bestScore = stored;
-    for (const listener of this.listeners) listener({ snapshot: this.session.getSnapshot(), effect: 'none' });
+  constructor(random, clock) {
+    this.session = new GameSession(random, clock);
   }
 
   subscribe(listener) {
@@ -63,43 +41,65 @@ export class GameController {
     this.commit(this.session.restart());
   }
 
-  select(index) {
-    this.commit(this.session.select(index));
+  select(index, options) {
+    const prevPhase = this.session.phase;
+    const prevDuelActive = this.session.duel.active;
+    const prevDuelBubble = this.session.duel.bubbleIndex;
+    const prevMonsterIndex = this.session.monsterIndex;
+    const update = this.session.select(index, options);
+    if (
+      this.session.phase !== prevPhase
+      || this.session.duel.active !== prevDuelActive
+      || this.session.duel.bubbleIndex !== prevDuelBubble
+      || this.session.monsterIndex !== prevMonsterIndex
+    ) {
+      this.pendingTimeMs = 0;
+    }
+    this.commit(update);
+  }
+
+  wipeInk(index) {
+    this.commit(this.session.wipeInk(index));
+  }
+
+  useItem(itemId) {
+    const prevPhase = this.session.phase;
+    const prevBoardKind = this.session.boardKind;
+    const update = this.session.useItem(itemId);
+    if (
+      this.session.phase !== prevPhase
+      || this.session.boardKind !== prevBoardKind
+      || update.effect !== 'none'
+    ) {
+      this.pendingTimeMs = 0;
+    }
+    this.commit(update);
   }
 
   tick(milliseconds, flush = false) {
-    if (this.session.phase !== 'refilling') {
+    const delta = Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : 0;
+    if (delta > 0) this.session.advanceClock(delta);
+    const nextExpiry = this.session.getNextTimerRemainingMs();
+    if (!Number.isFinite(nextExpiry)) {
       this.pendingTimeMs = 0;
-      if (flush) this.commit(this.session.advanceTime(0));
+      if (flush) this.commit(this.session.advanceTime(delta, false));
       return;
     }
-    const delta = Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : 0;
     this.pendingTimeMs += delta;
-    if (!flush && this.pendingTimeMs < STATE_TICK_MS) return;
+    const timerExpiring = this.pendingTimeMs >= nextExpiry;
+    if (!flush && this.pendingTimeMs < STATE_TICK_MS && !timerExpiring) return;
     const elapsed = this.pendingTimeMs;
     this.pendingTimeMs = 0;
-    this.commit(this.session.advanceTime(elapsed));
+    this.commit(this.session.advanceTime(elapsed, false));
   }
 
   getSnapshot() {
     return this.session.getSnapshot();
   }
 
-  getBestScore() {
-    return this.bestScore;
-  }
-
   commit(update) {
-    const { snapshot } = update;
-    if (snapshot.score > this.bestScore) {
-      const storedBest = this.readBestScore();
-      this.bestScore = Math.max(this.bestScore, storedBest, snapshot.score);
-      if (this.bestScore > storedBest) this.writeStorage(BEST_SCORE_KEY, this.bestScore);
-    }
-
     const vibrationPattern = VIBRATION_PATTERNS[update.effect];
     if (vibrationPattern !== undefined && !this.prefersReducedMotion()) this.vibrate(vibrationPattern);
-
     for (const listener of this.listeners) listener(update);
   }
 
@@ -115,26 +115,7 @@ export class GameController {
         globalThis.navigator.vibrate(pattern);
       }
     } catch {
-      // Vibration is progressive enhancement and may be blocked by the browser.
-    }
-  }
-
-  readStorage(key, fallback) {
-    try {
-      const value = localStorage.getItem(key);
-      if (!value) return fallback;
-      const parsed = JSON.parse(value);
-      return typeof parsed === 'number' && Number.isFinite(parsed) ? parsed : fallback;
-    } catch {
-      return fallback;
-    }
-  }
-
-  writeStorage(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-      // Private browsing and strict storage policies should not block gameplay.
+      // Ignore blocked vibration calls.
     }
   }
 }

@@ -13,7 +13,8 @@
     "preview": "node scripts/serve.mjs --dist",
     "generate:audio": "node scripts/generate-audio.mjs",
     "test:logic": "node --test src/game/core/*.test.js",
-    "test": "npm run test:logic"
+    "test:effects": "node --test src/game/render/effects-and-audio.test.js",
+    "test": "npm run test:logic && npm run test:effects"
   },
   "devDependencies": {
     "playwright": "1.62.1"

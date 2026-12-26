@@ -1,3 +1,5 @@
+export const DEFAULT_MUSIC_VOLUME = 0.4;
+
 export class AudioEngine {
   constructor() {
     this.context = null;
@@ -6,7 +8,11 @@ export class AudioEngine {
     this.decoding = new Set();
     this.musicSource = null;
     this.musicGain = null;
-    this.musicState = { enabled: false, volume: 0.4, shouldPlay: false };
+    this.musicState = { enabled: false, volume: DEFAULT_MUSIC_VOLUME, shouldPlay: false };
+  }
+
+  hasSfx(key) {
+    return this.decodedBuffers.has(key);
   }
 
   storeBuffer(key, arrayBuffer) {
@@ -17,8 +23,7 @@ export class AudioEngine {
 
   prepare() {
     if (this.context) return this.context;
-    const globalScope = typeof window !== 'undefined' ? window : globalThis;
-    const AudioContextClass = globalScope.AudioContext || globalScope.webkitAudioContext;
+    const AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!AudioContextClass) return null;
     try {
       this.context = new AudioContextClass();
@@ -29,14 +34,17 @@ export class AudioEngine {
     return this.context;
   }
 
+  resumeContext() {
+    if (this.context?.state !== 'suspended') return;
+    const resumed = this.context.resume();
+    if (resumed && typeof resumed.catch === 'function') resumed.catch(() => undefined);
+  }
+
   unlock() {
     const context = this.prepare();
     if (!context) return;
     try {
-      if (context.state === 'suspended') {
-        const resumed = context.resume();
-        if (resumed && typeof resumed.catch === 'function') resumed.catch(() => undefined);
-      }
+      this.resumeContext();
     } catch {
       return;
     }
@@ -58,8 +66,11 @@ export class AudioEngine {
       if (settled) return;
       settled = true;
       this.decoding.delete(key);
-      if (buffer) this.decodedBuffers.set(key, buffer);
-      this.flushMusic();
+      if (buffer) {
+        this.decodedBuffers.set(key, buffer);
+        this.rawBuffers.delete(key);
+        if (key === 'bgm') this.flushMusic();
+      }
     };
     this.decoding.add(key);
     try {
@@ -72,17 +83,16 @@ export class AudioEngine {
     }
   }
 
-  playSfx(key, volume = 1) {
+  playSfx(key, volume = 1, playbackRate = 1) {
     try {
       const context = this.context;
       const buffer = this.decodedBuffers.get(key);
       if (!context || !buffer) return;
-      if (context.state === 'suspended') {
-        const resumed = context.resume();
-        if (resumed && typeof resumed.catch === 'function') resumed.catch(() => undefined);
-      }
+      this.resumeContext();
       const source = context.createBufferSource();
       source.buffer = buffer;
+      const rate = Number.isFinite(playbackRate) ? Math.max(0.5, Math.min(2, playbackRate)) : 1;
+      source.playbackRate.value = rate;
       const gain = context.createGain();
       gain.gain.value = Math.max(0, volume);
       source.connect(gain);
@@ -92,7 +102,6 @@ export class AudioEngine {
           source.disconnect();
           gain.disconnect();
         } catch {
-          // Nodes may already be disconnected during teardown.
         }
       };
       source.start(0);
@@ -101,7 +110,7 @@ export class AudioEngine {
     }
   }
 
-  syncMusic(enabled, volume, shouldPlay) {
+  syncMusic(enabled, volume = DEFAULT_MUSIC_VOLUME, shouldPlay) {
     this.musicState = {
       enabled: Boolean(enabled),
       volume: Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0)),
@@ -154,7 +163,6 @@ export class AudioEngine {
     try {
       this.musicGain.gain.value = this.musicState.volume;
     } catch {
-      // Ignore gain updates on a closed context.
     }
   }
 
@@ -163,15 +171,12 @@ export class AudioEngine {
     const source = this.musicSource;
     this.musicSource = null;
     try {
-      source.onended = null;
       source.stop();
     } catch {
-      // Source may already be stopped.
     }
     try {
       source.disconnect();
     } catch {
-      // Ignore disconnect errors.
     }
   }
 }
